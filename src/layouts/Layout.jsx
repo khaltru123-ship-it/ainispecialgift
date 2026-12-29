@@ -60,13 +60,12 @@ export default function Layout({ children }) {
     `
   }, [settings?.primary_color])
 
-  // Universal Auto-CMS (Teks + Gambar) untuk semua halaman termasuk /produk/...
+  // Universal Auto-CMS (Teks + Gambar + Mode Test Website) untuk semua halaman termasuk /produk/...
   useEffect(() => {
     const isInsideCMS = window.self !== window.top
     const TEXT_TAGS = 'h1, h2, h3, h4, h5, h6, p, a, button, li, figcaption, small, span, b, em'
     const cleanups = []
 
-    // Hanya teks milik elemen itu sendiri (bukan teks elemen di dalamnya)
     const textNodes = el => Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim())
     const ownText = el => textNodes(el).map(n => n.textContent.trim()).join(' ')
     const pagePrefix = pathname.replace(/[^a-z0-9]/gi, '_')
@@ -79,7 +78,6 @@ export default function Layout({ children }) {
         if (el.closest('script, style, .bottomnav, .count')) return
         const raw = ownText(el)
         if (!raw || (raw.length < 2 && !el.dataset.cmsKey)) return
-        // Banner, header, dan footer memakai kunci yang sama di semua halaman
         const key = el.closest('[data-cms-global]') ? 'ag_global_' + globalIdx++ : `ag_${pagePrefix}_${pageIdx++}`
         el.dataset.cmsKey = key
         list.push({ el, key, label: raw.slice(0, 28) + (raw.length > 28 ? '…' : '') })
@@ -93,7 +91,6 @@ export default function Layout({ children }) {
       let globalImgIdx = 0
       document.querySelectorAll('img').forEach(img => {
         if (img.closest('.bottomnav')) return
-        // Logo di header/footer memakai kunci global, foto konten/produk pakai kunci per halaman
         const key = img.closest('[data-cms-global]')
           ? `img_ag_global_${globalImgIdx++}`
           : `img_ag_${pagePrefix}_${pageImgIdx++}`
@@ -141,9 +138,8 @@ export default function Layout({ children }) {
       }
 
       items.forEach(({ el, key, label }) => {
-        el.classList.add('cms-auto')
-
         const onClick = e => {
+          if (cmsMode.current === 'test') return // mode test: biarkan klik & navigasi berjalan normal
           if (cmsMode.current === 'focus') {
             e.preventDefault()
             e.stopPropagation()
@@ -180,10 +176,8 @@ export default function Layout({ children }) {
       })
 
       images.forEach(({ img, key, label }) => {
-        img.classList.add('cms-img-auto')
-        img.title = 'Klik untuk ganti foto (Upload / URL)'
-
         const onImgClick = e => {
+          if (cmsMode.current === 'test') return // mode test: biarkan klik foto/kartu produk berjalan normal
           e.preventDefault()
           e.stopPropagation()
           window.parent.postMessage({
@@ -203,9 +197,15 @@ export default function Layout({ children }) {
 
       const applyMode = mode => {
         cmsMode.current = mode
+        const isTest = mode === 'test'
         items.forEach(({ el }) => {
+          el.classList.toggle('cms-auto', !isTest)
           if (mode === 'inline') el.setAttribute('contenteditable', 'true')
           else el.removeAttribute('contenteditable')
+        })
+        images.forEach(({ img }) => {
+          img.classList.toggle('cms-img-auto', !isTest)
+          img.title = isTest ? '' : 'Klik untuk ganti foto (Upload / URL)'
         })
       }
 
@@ -223,7 +223,6 @@ export default function Layout({ children }) {
   }, [pathname, settings?.custom_texts])
 
   useMotionValueEvent(scrollY, 'change', v => setSmall(v > 30))
-  // Menekan menu halaman yang sedang dibuka = gulir halus ke atas.
   const again = to => () => { if (to === pathname) toTop() }
   const tabs = [['/', 'Home', House], ['/koleksi', 'Koleksi', LayoutGrid], ['/terlaris', 'Terlaris', Award], ['/favorit', 'Favorit', Heart], ['/toko', 'Profil', Store]]
   return <>
