@@ -37,6 +37,99 @@ export default function Home() {
     `
   }, [settings?.primary_color])
 
+  // Bridge untuk mode Click-to-Focus & Ketik Langsung (hanya aktif di iframe Admin Panel)
+  useEffect(() => {
+    if (window.self === window.top) return
+
+    const targets = [
+      ['.hero h1', 'hero_title', true],
+      ['.hero-text p', 'hero_subtitle', false],
+      ['.hero-actions .btn:first-child', 'cta_text', false],
+      ['.hero-main img', 'banner_url', false],
+      ['#koleksi + section p.mt-4', 'about_text', false]
+    ]
+
+    const styleId = 'cms-bridge-style'
+    let style = document.getElementById(styleId)
+    if (!style) {
+      style = document.createElement('style')
+      style.id = styleId
+      style.textContent = `
+        .cms-editable { cursor: pointer !important; outline: 2px dashed rgba(116,61,76,0.45); outline-offset: 4px; border-radius: 6px; transition: outline-color 0.2s, background 0.2s; }
+        .cms-editable:hover { outline-color: #743D4C; }
+        .cms-editable[contenteditable="true"] { cursor: text !important; outline: 2px solid #16a34a !important; background: rgba(255,255,255,0.45); }
+      `
+      document.head.appendChild(style)
+    }
+
+    let mode = 'focus'
+    const cleanups = []
+
+    const applyMode = (newMode) => {
+      mode = newMode
+      targets.forEach(([selector]) => {
+        const el = document.querySelector(selector)
+        if (!el) return
+        el.classList.add('cms-editable')
+        const isText = el.tagName !== 'IMG'
+        if (mode === 'inline' && isText) {
+          el.setAttribute('contenteditable', 'true')
+          el.title = 'Ketik langsung di sini'
+        } else {
+          el.removeAttribute('contenteditable')
+          el.title = 'Klik untuk edit di Admin Panel'
+        }
+      })
+    }
+
+    targets.forEach(([selector, field, multiline]) => {
+      const el = document.querySelector(selector)
+      if (!el) return
+      el.classList.add('cms-editable')
+
+      const onClick = (e) => {
+        if (mode === 'focus' || el.tagName === 'IMG') {
+          e.preventDefault()
+          e.stopPropagation()
+          window.parent.postMessage({ type: 'CMS_FOCUS_FIELD', field }, '*')
+        } else if (el.tagName === 'A') {
+          e.preventDefault()
+        }
+      }
+
+      const onInput = () => {
+        if (mode !== 'inline' || el.tagName === 'IMG') return
+        const val = multiline ? el.innerText.trim() : el.textContent.replace(/\s+/g, ' ').trim()
+        window.parent.postMessage({ type: 'CMS_INLINE_UPDATE', field, value: val }, '*')
+      }
+
+      el.addEventListener('click', onClick, true)
+      if (el.tagName !== 'IMG') el.addEventListener('input', onInput)
+
+      cleanups.push(() => {
+        el.removeEventListener('click', onClick, true)
+        if (el.tagName !== 'IMG') el.removeEventListener('input', onInput)
+        el.classList.remove('cms-editable')
+        el.removeAttribute('contenteditable')
+        el.removeAttribute('title')
+      })
+    })
+
+    const onMessage = (e) => {
+      if (e.data && e.data.type === 'CMS_SET_MODE') applyMode(e.data.mode)
+    }
+    window.addEventListener('message', onMessage)
+
+    applyMode('focus')
+    window.parent.postMessage({ type: 'CMS_READY' }, '*')
+
+    return () => {
+      window.removeEventListener('message', onMessage)
+      cleanups.forEach(fn => fn())
+      style?.remove()
+    }
+  }, [])
+
   const heroWords = heroTitle.replace(/\n/g, ' ').split(/\s+/).filter(Boolean)
 
   return <>
