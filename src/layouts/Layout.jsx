@@ -60,7 +60,7 @@ export default function Layout({ children }) {
     `
   }, [settings?.primary_color])
 
-  // Universal Auto-CMS untuk semua teks di seluruh halaman Ainispesialgift
+  // Universal Auto-CMS (Teks + Gambar) untuk semua halaman termasuk /produk/...
   useEffect(() => {
     const isInsideCMS = window.self !== window.top
     const TEXT_TAGS = 'h1, h2, h3, h4, h5, h6, p, a, button, li, figcaption, small, span, b, em'
@@ -69,10 +69,10 @@ export default function Layout({ children }) {
     // Hanya teks milik elemen itu sendiri (bukan teks elemen di dalamnya)
     const textNodes = el => Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim())
     const ownText = el => textNodes(el).map(n => n.textContent.trim()).join(' ')
+    const pagePrefix = pathname.replace(/[^a-z0-9]/gi, '_')
 
-    const collect = () => {
+    const collectTexts = () => {
       const list = []
-      const pagePrefix = 'ag_' + pathname.replace(/[^a-z0-9]/gi, '_') + '_'
       let pageIdx = 0
       let globalIdx = 0
       document.querySelectorAll(TEXT_TAGS).forEach(el => {
@@ -80,15 +80,32 @@ export default function Layout({ children }) {
         const raw = ownText(el)
         if (!raw || (raw.length < 2 && !el.dataset.cmsKey)) return
         // Banner, header, dan footer memakai kunci yang sama di semua halaman
-        const key = el.closest('[data-cms-global]') ? 'ag_global_' + globalIdx++ : pagePrefix + pageIdx++
+        const key = el.closest('[data-cms-global]') ? 'ag_global_' + globalIdx++ : `ag_${pagePrefix}_${pageIdx++}`
         el.dataset.cmsKey = key
         list.push({ el, key, label: raw.slice(0, 28) + (raw.length > 28 ? '…' : '') })
       })
       return list
     }
 
+    const collectImages = () => {
+      const list = []
+      let pageImgIdx = 0
+      let globalImgIdx = 0
+      document.querySelectorAll('img').forEach(img => {
+        if (img.closest('.bottomnav')) return
+        // Logo di header/footer memakai kunci global, foto konten/produk pakai kunci per halaman
+        const key = img.closest('[data-cms-global]')
+          ? `img_ag_global_${globalImgIdx++}`
+          : `img_ag_${pagePrefix}_${pageImgIdx++}`
+        img.dataset.cmsImgKey = key
+        list.push({ img, key, label: img.alt ? `Foto: ${img.alt.slice(0, 22)}` : `Foto #${pageImgIdx || globalImgIdx}` })
+      })
+      return list
+    }
+
     const timer = setTimeout(() => {
-      const items = collect()
+      const items = collectTexts()
+      const images = collectImages()
       const ct = settings?.custom_texts || {}
 
       // Terapkan teks yang tersimpan di Supabase
@@ -98,6 +115,13 @@ export default function Layout({ children }) {
         if (!first) return
         first.textContent = ct[key]
         rest.forEach(n => { n.textContent = '' })
+      })
+
+      // Terapkan gambar yang tersimpan di Supabase (termasuk foto di halaman /produk/...)
+      images.forEach(({ img, key }) => {
+        if (!ct[key]) return
+        img.removeAttribute('srcset')
+        img.src = ct[key]
       })
 
       if (!isInsideCMS) return
@@ -110,6 +134,8 @@ export default function Layout({ children }) {
           .cms-auto { cursor: pointer !important; transition: outline 0.15s, background 0.15s; border-radius: 4px; }
           .cms-auto:hover { outline: 2px dashed rgba(116,61,76,0.55); outline-offset: 2px; }
           .cms-auto[contenteditable="true"] { cursor: text !important; outline: 2px solid #16a34a !important; background: rgba(255,255,255,0.45); }
+          img.cms-img-auto { cursor: pointer !important; transition: outline 0.15s, filter 0.15s; }
+          img.cms-img-auto:hover { outline: 3px dashed #16a34a; outline-offset: 2px; filter: brightness(0.95); }
         `
         document.head.appendChild(st)
       }
@@ -150,6 +176,28 @@ export default function Layout({ children }) {
         cleanups.push(() => {
           el.removeEventListener('click', onClick, true)
           el.removeEventListener('input', onInput)
+        })
+      })
+
+      images.forEach(({ img, key, label }) => {
+        img.classList.add('cms-img-auto')
+        img.title = 'Klik untuk ganti foto (Upload / URL)'
+
+        const onImgClick = e => {
+          e.preventDefault()
+          e.stopPropagation()
+          window.parent.postMessage({
+            type: 'CMS_FOCUS_FIELD',
+            field: key,
+            isImage: true,
+            label,
+            currentValue: img.currentSrc || img.getAttribute('src') || ''
+          }, '*')
+        }
+
+        img.addEventListener('click', onImgClick, true)
+        cleanups.push(() => {
+          img.removeEventListener('click', onImgClick, true)
         })
       })
 
