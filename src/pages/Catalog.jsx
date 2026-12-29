@@ -2,17 +2,21 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SlidersHorizontal } from 'lucide-react'
 import { products, harga, CATS, MOMENTS, PITA_UTAMA } from '../data/products'
+import { useCMS } from '../data/cms'
 import { Grid, Sheet, Img, ext } from '../components/ui'
 import { matches } from '../layouts/Layout'
 
 export default function Catalog({ limit }) {
   const [params, setParams] = useSearchParams()
   const [open, setOpen] = useState(false)
+  const { extraProducts } = useCMS()
+
+  const allProducts = [...extraProducts, ...products]
   const get = k => params.get(k) || ''
   const set = (k, v) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }) }
   const reset = () => setParams({}, { replace: true })
   const sort = get('urut')
-  let list = products.filter(p => matches(p, get('q')) && (!get('kategori') || p.category === get('kategori')) && (!get('momen') || p.moments.includes(get('momen'))) && (!get('custom') || p.custom) && (!get('best') || p.rank))
+  let list = allProducts.filter(p => matches(p, get('q')) && (!get('kategori') || p.category === get('kategori')) && (!get('momen') || p.moments.includes(get('momen'))) && (!get('custom') || p.custom) && (!get('best') || p.rank))
   if (sort === 'nama') list = [...list].sort((a, b) => a.short.localeCompare(b.short))
   if (sort === 'murah' || sort === 'mahal') list = [...list].sort((a, b) => !a.price - !b.price || (sort === 'murah' ? 1 : -1) * ((a.price || 0) - (b.price || 0)))
   // Sorotan hanya tampil saat belum mencari atau memfilter.
