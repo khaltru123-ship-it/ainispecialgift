@@ -28,7 +28,7 @@ function SearchSheet({ open, close, extraProducts }) {
     <form onSubmit={e => { e.preventDefault(); go(q) }}><input className="field mb-4" value={q} onChange={e => setQ(e.target.value)} placeholder="Coba “wisuda” atau “mug”" aria-label="Cari produk" /></form>
     {!q && <>{read('ag-recent').length > 0 && <><p className="mb-2 text-soft">Pencarian terakhir</p>{chips(read('ag-recent'))}</>}<p className="mb-2 text-soft">Saran</p>{chips([...MOMENTS.slice(0, 5), ...CATS.slice(2, 4)])}</>}
     {q && !results.length && <p>Belum ada yang cocok dengan “{q}”. Coba nama momen atau jenis hadiahnya.</p>}
-    {results.slice(0, 5).map(p => <Link key={p.id} to={'/produk/' + p.slug} onClick={() => { remember(q); close() }} className="mb-3 flex items-center gap-3"><span className="w-16 shrink-0"><Img p={p} /></span><span><b className="block">{p.short}</b><small>{harga(p)}</small></span></Link>)}
+    {results.slice(0, 5).map(p => <Link key={p.id} to={'/produk/' + p.slug} onClick={() => { remember(q); close() }} className="mb-3 flex items-center gap-3"><span className="w-16 shrink-0"><Img p={p} imgIndex={0} /></span><span><b className="block">{p.short}</b><small>{harga(p)}</small></span></Link>)}
     {results.length > 5 && <button className="btn ghost" onClick={() => go(q)}>Lihat semua {results.length} hasil</button>}
   </Sheet>
 }
@@ -91,11 +91,12 @@ export default function Layout({ children }) {
       let globalImgIdx = 0
       document.querySelectorAll('img').forEach(img => {
         if (img.closest('.bottomnav')) return
-        const key = img.closest('[data-cms-global]')
-          ? `img_ag_global_${globalImgIdx++}`
-          : `img_ag_${pagePrefix}_${pageImgIdx++}`
+        // Prioritaskan data-cms-img-key dari komponen Img agar sinkron antara katalog & halaman produk
+        const key = img.dataset.cmsImgKey
+          || (img.closest('[data-cms-global]') ? `img_ag_global_${globalImgIdx++}` : `img_ag_${pagePrefix}_${pageImgIdx++}`)
+        const label = img.dataset.cmsImgLabel || (img.alt ? `Foto: ${img.alt.slice(0, 22)}` : `Foto #${pageImgIdx || globalImgIdx}`)
         img.dataset.cmsImgKey = key
-        list.push({ img, key, label: img.alt ? `Foto: ${img.alt.slice(0, 22)}` : `Foto #${pageImgIdx || globalImgIdx}` })
+        list.push({ img, key, label })
       })
       return list
     }
@@ -114,9 +115,9 @@ export default function Layout({ children }) {
         rest.forEach(n => { n.textContent = '' })
       })
 
-      // Terapkan gambar yang tersimpan di Supabase (termasuk foto di halaman /produk/...)
+      // Terapkan gambar non-produk yang tersimpan di Supabase
       images.forEach(({ img, key }) => {
-        if (!ct[key]) return
+        if (!ct[key] || key.startsWith('img_prod_')) return
         img.removeAttribute('srcset')
         img.src = ct[key]
       })
@@ -139,7 +140,7 @@ export default function Layout({ children }) {
 
       items.forEach(({ el, key, label }) => {
         const onClick = e => {
-          if (cmsMode.current === 'test') return // mode test: biarkan klik & navigasi berjalan normal
+          if (cmsMode.current === 'test') return
           if (cmsMode.current === 'focus') {
             e.preventDefault()
             e.stopPropagation()
@@ -177,7 +178,7 @@ export default function Layout({ children }) {
 
       images.forEach(({ img, key, label }) => {
         const onImgClick = e => {
-          if (cmsMode.current === 'test') return // mode test: biarkan klik foto/kartu produk berjalan normal
+          if (cmsMode.current === 'test') return
           e.preventDefault()
           e.stopPropagation()
           window.parent.postMessage({
