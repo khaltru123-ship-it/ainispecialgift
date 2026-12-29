@@ -17,9 +17,7 @@ export default function Product() {
     {p.price && <script type="application/ld+json">{JSON.stringify({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: p.images, offers: { '@type': p.max ? 'AggregateOffer' : 'Offer', priceCurrency: 'IDR', ...(p.max ? { lowPrice: p.price, highPrice: p.max } : { price: p.price }), url: p.url } })}</script>}
     <div className="grid gap-5 md:grid-cols-2 md:gap-8">
       <div>
-        <div className="gallery" onScroll={e => setN(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
-          {p.images.map((src, i) => <Img key={src} src={src} p={p} imgIndex={i} eager />)}
-        </div>
+        <div className="gallery" onScroll={e => setN(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>{p.images.map(src => <Img key={src} src={src} p={p} eager />)}</div>
         {p.images.length > 1 && <p className="text-center text-soft">{n + 1} / {p.images.length}</p>}
       </div>
       <div>
