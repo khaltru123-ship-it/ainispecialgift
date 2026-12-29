@@ -1,18 +1,26 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion, useMotionValueEvent, useScroll } from 'motion/react'
 import { House, LayoutGrid, Award, Heart, Store, Search, MessageCircle } from 'lucide-react'
 import { products, harga, SHOP, WA, CATS, MOMENTS } from '../data/products'
+import { useCMS } from '../data/cms'
 import { Sheet, Img, useFav, read, save, ext } from '../components/ui'
 import { BackToTop, PullToRefresh, Reveal, toTop } from '../components/fx'
 import Menu from '../components/Menu'
 
 export const matches = (p, q) => (p.name + ' ' + p.short + ' ' + p.category + ' ' + p.moments.join(' ') + (p.custom ? ' custom' : '')).toLowerCase().includes(q.toLowerCase().trim())
 
-function SearchSheet({ open, close }) {
+function formatWaLabel(waUrl) {
+  const num = (waUrl || '').replace(/[^0-9]/g, '')
+  if (!num) return '+62 858-9455-4761'
+  return '+' + num.replace(/^(62)(\d{3})(\d{4})(\d+)$/, '$1 $2-$3-$4')
+}
+
+function SearchSheet({ open, close, extraProducts }) {
   const [q, setQ] = useState('')
   const nav = useNavigate()
-  const results = q ? products.filter(p => matches(p, q)) : []
+  const allProducts = [...(extraProducts || []), ...products]
+  const results = q ? allProducts.filter(p => matches(p, q)) : []
   const remember = v => save('ag-recent', [v, ...read('ag-recent').filter(x => x !== v)].slice(0, 5))
   const go = v => { if (v) remember(v); close(); nav('/koleksi?q=' + encodeURIComponent(v)) }
   const chips = list => <div className="mb-4 flex flex-wrap gap-2">{list.map(x => <button key={x} className="chip" onClick={() => go(x)}>{x}</button>)}</div>
@@ -31,6 +39,26 @@ export default function Layout({ children }) {
   const [small, setSmall] = useState(false)
   const [search, setSearch] = useState(false)
   const { scrollY, scrollYProgress } = useScroll()
+  const { settings, extraProducts, waBase } = useCMS()
+
+  const waLink = waBase || WA
+  const waLabel = formatWaLabel(waLink)
+
+  useEffect(() => {
+    if (!settings?.primary_color) return
+    const id = 'cms-theme-override'
+    let el = document.getElementById(id)
+    if (!el) {
+      el = document.createElement('style')
+      el.id = id
+      document.head.appendChild(el)
+    }
+    el.textContent = `
+      .btn:not(.ghost) { background: ${settings.primary_color} !important; border-color: ${settings.primary_color} !important; }
+      .bg-mulberry { background-color: ${settings.primary_color} !important; }
+    `
+  }, [settings?.primary_color])
+
   useMotionValueEvent(scrollY, 'change', v => setSmall(v > 30))
   // Menekan menu halaman yang sedang dibuka = gulir halus ke atas.
   const again = to => () => { if (to === pathname) toTop() }
@@ -57,17 +85,17 @@ export default function Layout({ children }) {
       <Reveal className="wrap grid gap-6 py-10 md:grid-cols-3 md:gap-8 md:py-12">
         <div><p className="font-serif text-3xl">Ainispesialgift</p><p className="mt-2 max-w-xs opacity-80">Bouquet, hampers, dan hadiah custom. Dirangkai dengan perhatian.</p></div>
         <div className="foot-links grid grid-cols-2 gap-x-3"><Link to="/koleksi">Koleksi</Link><Link to="/terlaris">Produk terlaris</Link><Link to="/faq">FAQ</Link><Link to="/favorit">Favorit</Link><Link to="/tentang">Tentang</Link><Link to="/toko">Informasi toko</Link></div>
-        <div className="foot-links flex flex-col"><a href={SHOP} {...ext}>Toko Shopee</a><a href={WA} {...ext}>WhatsApp +62 858-9455-4761</a><small className="mt-2 opacity-70">© {new Date().getFullYear()} Ainispesialgift</small></div>
+        <div className="foot-links flex flex-col"><a href={SHOP} {...ext}>Toko Shopee</a><a href={waLink} {...ext}>WhatsApp {waLabel}</a><small className="mt-2 opacity-70">© {new Date().getFullYear()} Ainispesialgift</small></div>
       </Reveal>
     </footer>
     <div className="fabs">
       <BackToTop />
-      <a className="fab wa" href={WA} {...ext} aria-label="Chat WhatsApp"><MessageCircle size={22} /></a>
+      <a className="fab wa" href={waLink} {...ext} aria-label="Chat WhatsApp"><MessageCircle size={22} /></a>
     </div>
     <motion.nav layoutRoot className="bottomnav" aria-label="Navigasi utama">{tabs.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} onClick={again(to)}>{({ isActive }) => <>
       <span className="ico">{isActive && <motion.i layoutId="tab" />}<Icon size={20} />{to === '/favorit' && fav.length > 0 && <b className="count">{fav.length}</b>}</span>
       <span>{label}</span>
     </>}</NavLink>)}</motion.nav>
-    <SearchSheet open={search} close={() => setSearch(false)} />
+    <SearchSheet open={search} close={() => setSearch(false)} extraProducts={extraProducts} />
   </>
 }
