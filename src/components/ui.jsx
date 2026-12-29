@@ -38,18 +38,26 @@ export function Heartbtn({ id }) {
 
 export function Img({ src, p, eager, imgIndex = 0 }) {
   const [state, set] = useState('load')
+  const imgRef = useRef(null)
   const { settings } = useCMS()
   const rawSrc = src || p.images[0]
-  // Kunci unik per produk + urutan foto agar bisa diedit langsung dari CMS tanpa ketimpa React
   const cmsKey = `img_prod_${p.id}_${imgIndex}`
   const finalSrc = settings?.custom_texts?.[cmsKey] || rawSrc
 
-  useEffect(() => { set('load') }, [finalSrc])
+  useEffect(() => {
+    const el = imgRef.current
+    if (el && el.complete) {
+      set(el.naturalWidth > 0 ? 'ok' : 'error')
+    } else {
+      set('load')
+    }
+  }, [finalSrc])
 
   return <div className={'ph ' + (state === 'load' ? 'shimmer' : '')}>
     {state === 'error'
       ? <span className="fallback"><i>Foto menyusul</i>{p.short}</span>
       : <img
+          ref={imgRef}
           src={finalSrc}
           alt={p.name}
           width="600"
