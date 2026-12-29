@@ -1,0 +1,87 @@
+import { Link } from 'react-router-dom'
+import { motion, useScroll, useTransform } from 'motion/react'
+import { products, bestSellers, harga, CATS, MOMENTS, SHOP, WA, MUSIM_PITA, PITA_UTAMA, PITA_LAIN } from '../data/products'
+import { Img, Rail, FAQ, ext } from '../components/ui'
+import { Fx, Reveal } from '../components/fx'
+import Catalog from './Catalog'
+
+const byId = id => products.find(p => p.id === id)
+const wipe = { initial: { clipPath: 'inset(100% 0 0 0)' }, animate: { clipPath: 'inset(0% 0 0 0)' } }
+
+const depan = (list, x) => MUSIM_PITA ? [x, ...list.filter(v => v !== x)] : list
+
+function PitaHero() {
+  return <section className="wrap pita">
+    <div className="pita-head">
+      <h1>Pita instan untuk hampers Lebaran</h1>
+      <p>Pita satin dengan lem perekat dan hangtag. Tinggal tempel, hampers langsung cantik.</p>
+    </div>
+    <div className="pita-grid">{PITA_UTAMA.map(byId).map(p => <article key={p.id} className="pita-item">
+      <Link to={'/produk/' + p.slug}><Img p={p} eager /></Link>
+      <div className="pita-info">
+        <div><h2>{p.short}</h2><p>{harga(p)}</p></div>
+        <a className="btn" href={p.url} {...ext}>Beli di Shopee</a>
+      </div>
+    </article>)}</div>
+    <div className="pita-more"><span>Pita lainnya:</span>{PITA_LAIN.map(byId).map(p => <Link key={p.id} className="chip" to={'/produk/' + p.slug}>{p.short}</Link>)}<Link className="chip" to="/koleksi">Semua hadiah</Link></div>
+  </section>
+}
+
+export default function Home() {
+  const { scrollY } = useScroll()
+  const up = useTransform(scrollY, [0, 600], [0, -70])
+  const teddy = byId('42201510307'), mini = byId('19690619079')
+  return <>
+    {MUSIM_PITA ? <PitaHero /> : <section className="wrap hero">
+      <div className="hero-text">
+        <h1 aria-label="Untuk Momen yang Layak Diingat.">{'Untuk Momen yang Layak Diingat.'.split(' ').map((w, i) => <span aria-hidden key={i} className="mask"><motion.span initial={{ y: '110%', rotate: 6 }} animate={{ y: 0, rotate: 0 }} transition={{ delay: .1 + i * .09, duration: .5, ease: [.2, .7, .2, 1] }}>{w}&nbsp;</motion.span></span>)}</h1>
+        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .6 }}>
+          <p className="mt-4 max-w-sm text-lg text-soft">Bouquet, hampers, dan hadiah custom untuk orang-orang yang berarti.</p>
+          <div className="hero-actions mt-6 flex flex-wrap gap-3"><Link className="btn" to="/koleksi">Temukan Hadiah</Link><a className="btn ghost" href={SHOP} {...ext}>Lihat di Shopee</a></div>
+        </motion.div>
+      </div>
+      <figure className="hero-main">
+        <motion.div {...wipe} transition={{ duration: .5, delay: .2 }}><Fx tilt={10} className="rounded-md"><Link to={'/produk/' + teddy.slug}><Img p={teddy} eager /></Link></Fx></motion.div>
+        <figcaption>{teddy.short}, dengan kartu ucapan</figcaption>
+        <Link to={'/produk/' + teddy.slug} className="swing">Rp125.000</Link>
+      </figure>
+      <motion.div className="hero-mini" style={{ y: up }}><motion.div {...wipe} transition={{ duration: .5, delay: .5 }}><Link to={'/produk/' + mini.slug}><Img p={mini} eager /></Link></motion.div></motion.div>
+    </section>}
+
+    <div className="ribbon-wrap"><div className="ribbon" aria-hidden="true"><div>{[0, 1].map(n => <span key={n}>{[MUSIM_PITA ? 'Pita instan untuk hampers Lebaran' : 'Hadiah kecil, arti yang besar', 'Dirangkai dengan perhatian', 'Untuk orang-orang yang berarti', 'Rayakan dengan sesuatu yang personal'].map(t => <em key={t}>{t} ✿</em>)}</span>)}</div></div></div>
+
+    <section id="momen" className="wrap section">
+      <Reveal as="h2">Hadiah untuk momen apa?</Reveal>
+      <div className="moments">{depan(MOMENTS, 'Lebaran').map((m, i) => {
+        const list = products.filter(p => p.moments.includes(m))
+        return <Reveal key={m} delay={(i % 3) * .07}>
+          <Fx as={Link} to={'/koleksi?momen=' + m} className="moment"><span><Img p={list[0]} /></span><b>{m}</b><small>{list.length} produk</small></Fx>
+        </Reveal>
+      })}</div>
+    </section>
+
+    <section id="jenis" className="wrap section">
+      <Reveal as="h2">Pilih jenis hadiahnya</Reveal>
+      <Reveal className="cats">{depan(CATS, 'Dekorasi Hadiah').map(c => <Fx as={Link} tilt={12} key={c} to={'/koleksi?kategori=' + c}><Img p={products.find(p => p.category === c)} /><span>{c}</span></Fx>)}</Reveal>
+    </section>
+
+    <section id="favorit" className="section dark py-12 md:py-14"><div className="wrap"><Reveal><h2>Pilihan Favorit</h2><p className="opacity-75">Produk yang paling banyak diminati.</p></Reveal><Rail items={bestSellers} /></div></section>
+
+    <section id="koleksi" className="wrap section"><Reveal as="h2">Temukan Hadiahmu</Reveal><Catalog limit={8} /></section>
+
+    <section className="wrap section grid items-center gap-8 md:grid-cols-[2fr_3fr]">
+      <Reveal className="mx-auto w-full max-w-[280px] md:max-w-none"><Fx tilt={14} className="polaroid"><Img p={byId('23113066678')} /></Fx></Reveal>
+      <Reveal><h2 className="text-4xl italic md:text-7xl">Dirangkai dengan Perhatian.</h2><p className="mt-4 max-w-md md:mt-5 md:text-lg">Setiap hadiah membawa pesan. Ainispesialgift menghadirkan bouquet dan hadiah custom untuk membantu kamu menyampaikan perhatian dengan cara yang lebih personal.</p></Reveal>
+    </section>
+
+    <section id="cara-pesan" className="wrap section">
+      <Reveal as="h2">Cara pesan</Reveal>
+      <motion.div className="thread" initial={{ scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} transition={{ duration: 1.1 }} />
+      <Reveal as="ol" className="steps">{['Pilih hadiah', 'Tentukan varian', 'Lanjutkan ke Shopee', 'Sampaikan kebutuhan custom jika perlu'].map((s, i) => <Fx as="li" tilt={10} key={s}><b className="font-serif text-4xl text-mulberry">{i + 1}</b><p className="font-semibold">{s}</p></Fx>)}</Reveal>
+    </section>
+
+    <section id="faq" className="wrap section grid gap-5 md:grid-cols-[1fr_2fr] md:gap-6"><Reveal as="h2">Yang sering ditanyakan</Reveal><Reveal><FAQ /></Reveal></section>
+
+    <Reveal as="section" className="wrap section"><Fx className="closing"><h2>Jadikan Momen Lebih Berarti.</h2><div className="mt-6 flex flex-wrap justify-center gap-3"><a className="btn" href={SHOP} {...ext}>Kunjungi Toko Shopee</a><a className="btn ghost" href={WA} {...ext}>Tanya lewat WhatsApp</a></div></Fx></Reveal>
+  </>
+}
