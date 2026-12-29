@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion, useMotionValueEvent, useScroll } from 'motion/react'
 import { House, LayoutGrid, Award, Heart, Store, Search, MessageCircle } from 'lucide-react'
@@ -40,6 +40,7 @@ export default function Layout({ children }) {
   const [search, setSearch] = useState(false)
   const { scrollY, scrollYProgress } = useScroll()
   const { settings, extraProducts, waBase } = useCMS()
+  const cmsMode = useRef('focus') // mode editor CMS, tetap diingat saat pindah halaman
 
   const waLink = waBase || WA
   const waLabel = formatWaLabel(waLink)
@@ -59,13 +60,127 @@ export default function Layout({ children }) {
     `
   }, [settings?.primary_color])
 
+  // Universal Auto-CMS untuk semua teks di seluruh halaman Ainispesialgift
+  useEffect(() => {
+    const isInsideCMS = window.self !== window.top
+    const TEXT_TAGS = 'h1, h2, h3, h4, h5, h6, p, a, button, li, figcaption, small, span, b, em'
+    const cleanups = []
+
+    // Hanya teks milik elemen itu sendiri (bukan teks elemen di dalamnya)
+    const textNodes = el => Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim())
+    const ownText = el => textNodes(el).map(n => n.textContent.trim()).join(' ')
+
+    const collect = () => {
+      const list = []
+      const pagePrefix = 'ag_' + pathname.replace(/[^a-z0-9]/gi, '_') + '_'
+      let pageIdx = 0
+      let globalIdx = 0
+      document.querySelectorAll(TEXT_TAGS).forEach(el => {
+        if (el.closest('script, style, .bottomnav, .count')) return
+        const raw = ownText(el)
+        if (!raw || (raw.length < 2 && !el.dataset.cmsKey)) return
+        // Banner, header, dan footer memakai kunci yang sama di semua halaman
+        const key = el.closest('[data-cms-global]') ? 'ag_global_' + globalIdx++ : pagePrefix + pageIdx++
+        el.dataset.cmsKey = key
+        list.push({ el, key, label: raw.slice(0, 28) + (raw.length > 28 ? '…' : '') })
+      })
+      return list
+    }
+
+    const timer = setTimeout(() => {
+      const items = collect()
+      const ct = settings?.custom_texts || {}
+
+      // Terapkan teks yang tersimpan di Supabase
+      items.forEach(({ el, key }) => {
+        if (!ct[key] || el === document.activeElement) return
+        const [first, ...rest] = textNodes(el)
+        if (!first) return
+        first.textContent = ct[key]
+        rest.forEach(n => { n.textContent = '' })
+      })
+
+      if (!isInsideCMS) return
+
+      const styleId = 'cms-auto-style'
+      if (!document.getElementById(styleId)) {
+        const st = document.createElement('style')
+        st.id = styleId
+        st.textContent = `
+          .cms-auto { cursor: pointer !important; transition: outline 0.15s, background 0.15s; border-radius: 4px; }
+          .cms-auto:hover { outline: 2px dashed rgba(116,61,76,0.55); outline-offset: 2px; }
+          .cms-auto[contenteditable="true"] { cursor: text !important; outline: 2px solid #16a34a !important; background: rgba(255,255,255,0.45); }
+        `
+        document.head.appendChild(st)
+      }
+
+      items.forEach(({ el, key, label }) => {
+        el.classList.add('cms-auto')
+
+        const onClick = e => {
+          if (cmsMode.current === 'focus') {
+            e.preventDefault()
+            e.stopPropagation()
+            window.parent.postMessage({
+              type: 'CMS_FOCUS_FIELD',
+              field: key,
+              isCustom: true,
+              label,
+              currentValue: ownText(el) || el.innerText.trim()
+            }, '*')
+          } else if (el.closest('a, button')) {
+            e.preventDefault()
+            e.stopPropagation()
+          }
+        }
+
+        const onInput = () => {
+          if (cmsMode.current !== 'inline') return
+          window.parent.postMessage({
+            type: 'CMS_INLINE_UPDATE',
+            field: key,
+            isCustom: true,
+            label,
+            value: el.children.length ? ownText(el) : el.innerText.trim()
+          }, '*')
+        }
+
+        el.addEventListener('click', onClick, true)
+        el.addEventListener('input', onInput)
+        cleanups.push(() => {
+          el.removeEventListener('click', onClick, true)
+          el.removeEventListener('input', onInput)
+        })
+      })
+
+      const applyMode = mode => {
+        cmsMode.current = mode
+        items.forEach(({ el }) => {
+          if (mode === 'inline') el.setAttribute('contenteditable', 'true')
+          else el.removeAttribute('contenteditable')
+        })
+      }
+
+      const onMsg = e => { if (e.data?.type === 'CMS_SET_MODE') applyMode(e.data.mode) }
+      window.addEventListener('message', onMsg)
+      cleanups.push(() => window.removeEventListener('message', onMsg))
+      applyMode(cmsMode.current)
+      window.parent.postMessage({ type: 'CMS_READY' }, '*')
+    }, 350)
+
+    return () => {
+      clearTimeout(timer)
+      cleanups.forEach(fn => fn())
+    }
+  }, [pathname, settings?.custom_texts])
+
   useMotionValueEvent(scrollY, 'change', v => setSmall(v > 30))
   // Menekan menu halaman yang sedang dibuka = gulir halus ke atas.
   const again = to => () => { if (to === pathname) toTop() }
   const tabs = [['/', 'Home', House], ['/koleksi', 'Koleksi', LayoutGrid], ['/terlaris', 'Terlaris', Award], ['/favorit', 'Favorit', Heart], ['/toko', 'Profil', Store]]
   return <>
-    <p className="bg-mulberry px-4 py-1.5 text-center text-xs text-porcelain">Hadiah spesial untuk setiap cerita.</p>
-    <header className={'header ' + (small ? 'small' : '')}>
+    <p data-cms-global className="bg-mulberry px-4 py-1.5 text-center text-xs text-porcelain">Hadiah spesial untuk setiap cerita.</p>
+    <header data-cms-global className={'header ' + (small ? 'small' : '')}>
       <div className="wrap header-row">
         <Link to="/" aria-label="Ainispesialgift, beranda" className="brand" onClick={again('/')}><img src="/logo.webp" alt="" className="logo" /><span>Ainispesialgift</span></Link>
         <nav className="hidden gap-5 md:flex lg:gap-7">{[['/', 'Home'], ['/koleksi', 'Koleksi'], ['/terlaris', 'Terlaris'], ['/tentang', 'Tentang'], ['/faq', 'FAQ']].map(([to, t]) => <NavLink key={to} to={to} end={to === '/'} className="link" onClick={again(to)}>{t}</NavLink>)}</nav>
@@ -81,7 +196,7 @@ export default function Layout({ children }) {
     </header>
     <PullToRefresh />
     {children}
-    <footer className="mt-16 bg-cocoa text-porcelain md:mt-20">
+    <footer data-cms-global className="mt-16 bg-cocoa text-porcelain md:mt-20">
       <Reveal className="wrap grid gap-6 py-10 md:grid-cols-3 md:gap-8 md:py-12">
         <div><p className="font-serif text-3xl">Ainispesialgift</p><p className="mt-2 max-w-xs opacity-80">Bouquet, hampers, dan hadiah custom. Dirangkai dengan perhatian.</p></div>
         <div className="foot-links grid grid-cols-2 gap-x-3"><Link to="/koleksi">Koleksi</Link><Link to="/terlaris">Produk terlaris</Link><Link to="/faq">FAQ</Link><Link to="/favorit">Favorit</Link><Link to="/tentang">Tentang</Link><Link to="/toko">Informasi toko</Link></div>
