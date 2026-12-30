@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { Heart, X, ArrowLeft, ArrowRight, Plus } from 'lucide-react'
 import { harga } from '../data/products'
+import { useCMS } from '../data/cms'
 import { Fx } from './fx'
 
 export const read = k => { try { return JSON.parse(localStorage.getItem(k)) || [] } catch { return [] } }
@@ -35,12 +36,29 @@ export function Heartbtn({ id }) {
   </motion.button>
 }
 
-export function Img({ src, p, eager }) {
-  const [state, set] = useState('load')
-  return <div className={'ph ' + (state === 'load' ? 'shimmer' : '')}>
-    {state === 'error'
+export function Img({ src, p, eager, imgIndex = 0 }) {
+  const [err, setErr] = useState(false)
+  const { settings } = useCMS()
+  const rawSrc = src || p.images[0]
+  const cmsKey = `img_prod_${p.id}_${imgIndex}`
+  const finalSrc = settings?.custom_texts?.[cmsKey] || rawSrc
+
+  useEffect(() => { setErr(false) }, [finalSrc])
+
+  return <div className="ph">
+    {err
       ? <span className="fallback"><i>Foto menyusul</i>{p.short}</span>
-      : <img src={src || p.images[0]} alt={p.name} width="600" height="600" loading={eager ? 'eager' : 'lazy'} decoding="async" onLoad={() => set('ok')} onError={() => set('error')} style={{ opacity: state === 'ok' ? 1 : 0 }} />}
+      : <img
+          src={finalSrc}
+          alt={p.name}
+          width="600"
+          height="600"
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+          data-cms-img-key={cmsKey}
+          data-cms-img-label={`Foto ${p.short}${imgIndex > 0 ? ' #' + (imgIndex + 1) : ''}`}
+          onError={() => setErr(true)}
+        />}
   </div>
 }
 
@@ -48,7 +66,7 @@ export function Card({ p, i = 0 }) {
   return <motion.article className="card" initial={{ clipPath: 'inset(40px -16px -24px -16px)', opacity: 0 }} whileInView={{ clipPath: 'inset(-16px -16px -24px -16px)', opacity: 1 }} viewport={{ once: true }} transition={{ duration: .45, delay: (i % 4) * .08 }}>
     <Fx tilt={14} className="card-body">
       <Link to={'/produk/' + p.slug}>
-        <Img p={p} />
+        <Img p={p} imgIndex={0} />
         <h3>{p.short}</h3>
         <p className="price">{harga(p)}</p>
       </Link>
