@@ -28,7 +28,7 @@ function SearchSheet({ open, close, extraProducts }) {
     <form onSubmit={e => { e.preventDefault(); go(q) }}><input className="field mb-4" value={q} onChange={e => setQ(e.target.value)} placeholder="Coba “wisuda” atau “mug”" aria-label="Cari produk" /></form>
     {!q && <>{read('ag-recent').length > 0 && <><p className="mb-2 text-soft">Pencarian terakhir</p>{chips(read('ag-recent'))}</>}<p className="mb-2 text-soft">Saran</p>{chips([...MOMENTS.slice(0, 5), ...CATS.slice(2, 4)])}</>}
     {q && !results.length && <p>Belum ada yang cocok dengan “{q}”. Coba nama momen atau jenis hadiahnya.</p>}
-    {results.slice(0, 5).map(p => <Link key={p.id} to={'/produk/' + p.slug} onClick={() => { remember(q); close() }} className="mb-3 flex items-center gap-3"><span className="w-16 shrink-0"><Img p={p} /></span><span><b className="block">{p.short}</b><small>{harga(p)}</small></span></Link>)}
+    {results.slice(0, 5).map(p => <Link key={p.id} to={'/produk/' + p.slug} onClick={() => { remember(q); close() }} className="mb-3 flex items-center gap-3"><span className="w-16 shrink-0"><Img p={p} imgIndex={0} /></span><span><b className="block">{p.short}</b><small>{harga(p)}</small></span></Link>)}
     {results.length > 5 && <button className="btn ghost" onClick={() => go(q)}>Lihat semua {results.length} hasil</button>}
   </Sheet>
 }
@@ -40,7 +40,7 @@ export default function Layout({ children }) {
   const [search, setSearch] = useState(false)
   const { scrollY, scrollYProgress } = useScroll()
   const { settings, extraProducts, waBase } = useCMS()
-  const cmsMode = useRef('focus') // mode editor CMS, tetap diingat saat pindah halaman
+  const cmsMode = useRef('focus')
 
   const waLink = waBase || WA
   const waLabel = formatWaLabel(waLink)
@@ -60,44 +60,63 @@ export default function Layout({ children }) {
     `
   }, [settings?.primary_color])
 
-  // Universal Auto-CMS untuk semua teks di seluruh halaman Ainispesialgift
+  // Universal Auto-CMS (Teks + Gambar + Mode Test Website)
   useEffect(() => {
     const isInsideCMS = window.self !== window.top
     const TEXT_TAGS = 'h1, h2, h3, h4, h5, h6, p, a, button, li, figcaption, small, span, b, em'
     const cleanups = []
 
-    // Hanya teks milik elemen itu sendiri (bukan teks elemen di dalamnya)
     const textNodes = el => Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim())
     const ownText = el => textNodes(el).map(n => n.textContent.trim()).join(' ')
+    const pagePrefix = pathname.replace(/[^a-z0-9]/gi, '_')
 
-    const collect = () => {
+    const collectTexts = () => {
       const list = []
-      const pagePrefix = 'ag_' + pathname.replace(/[^a-z0-9]/gi, '_') + '_'
       let pageIdx = 0
       let globalIdx = 0
       document.querySelectorAll(TEXT_TAGS).forEach(el => {
         if (el.closest('script, style, .bottomnav, .count')) return
         const raw = ownText(el)
         if (!raw || (raw.length < 2 && !el.dataset.cmsKey)) return
-        // Banner, header, dan footer memakai kunci yang sama di semua halaman
-        const key = el.closest('[data-cms-global]') ? 'ag_global_' + globalIdx++ : pagePrefix + pageIdx++
+        const key = el.closest('[data-cms-global]') ? 'ag_global_' + globalIdx++ : `ag_${pagePrefix}_${pageIdx++}`
         el.dataset.cmsKey = key
         list.push({ el, key, label: raw.slice(0, 28) + (raw.length > 28 ? '…' : '') })
       })
       return list
     }
 
+    const collectImages = () => {
+      const list = []
+      let pageImgIdx = 0
+      let globalImgIdx = 0
+      document.querySelectorAll('img').forEach(img => {
+        if (img.closest('.bottomnav')) return
+        const key = img.dataset.cmsImgKey
+          || (img.closest('[data-cms-global]') ? `img_ag_global_${globalImgIdx++}` : `img_ag_${pagePrefix}_${pageImgIdx++}`)
+        const label = img.dataset.cmsImgLabel || (img.alt ? `Foto: ${img.alt.slice(0, 22)}` : `Foto #${pageImgIdx || globalImgIdx}`)
+        img.dataset.cmsImgKey = key
+        list.push({ img, key, label })
+      })
+      return list
+    }
+
     const timer = setTimeout(() => {
-      const items = collect()
+      const items = collectTexts()
+      const images = collectImages()
       const ct = settings?.custom_texts || {}
 
-      // Terapkan teks yang tersimpan di Supabase
       items.forEach(({ el, key }) => {
         if (!ct[key] || el === document.activeElement) return
         const [first, ...rest] = textNodes(el)
         if (!first) return
         first.textContent = ct[key]
         rest.forEach(n => { n.textContent = '' })
+      })
+
+      images.forEach(({ img, key }) => {
+        if (!ct[key] || key.startsWith('img_prod_')) return
+        img.removeAttribute('srcset')
+        img.src = ct[key]
       })
 
       if (!isInsideCMS) return
@@ -110,14 +129,15 @@ export default function Layout({ children }) {
           .cms-auto { cursor: pointer !important; transition: outline 0.15s, background 0.15s; border-radius: 4px; }
           .cms-auto:hover { outline: 2px dashed rgba(116,61,76,0.55); outline-offset: 2px; }
           .cms-auto[contenteditable="true"] { cursor: text !important; outline: 2px solid #16a34a !important; background: rgba(255,255,255,0.45); }
+          img.cms-img-auto { cursor: pointer !important; transition: outline 0.15s, filter 0.15s; }
+          img.cms-img-auto:hover { outline: 3px dashed #16a34a; outline-offset: 2px; filter: brightness(0.95); }
         `
         document.head.appendChild(st)
       }
 
       items.forEach(({ el, key, label }) => {
-        el.classList.add('cms-auto')
-
         const onClick = e => {
+          if (cmsMode.current === 'test') return
           if (cmsMode.current === 'focus') {
             e.preventDefault()
             e.stopPropagation()
@@ -153,11 +173,37 @@ export default function Layout({ children }) {
         })
       })
 
+      images.forEach(({ img, key, label }) => {
+        const onImgClick = e => {
+          if (cmsMode.current === 'test') return
+          e.preventDefault()
+          e.stopPropagation()
+          window.parent.postMessage({
+            type: 'CMS_FOCUS_FIELD',
+            field: key,
+            isImage: true,
+            label,
+            currentValue: img.currentSrc || img.getAttribute('src') || ''
+          }, '*')
+        }
+
+        img.addEventListener('click', onImgClick, true)
+        cleanups.push(() => {
+          img.removeEventListener('click', onImgClick, true)
+        })
+      })
+
       const applyMode = mode => {
         cmsMode.current = mode
+        const isTest = mode === 'test'
         items.forEach(({ el }) => {
+          el.classList.toggle('cms-auto', !isTest)
           if (mode === 'inline') el.setAttribute('contenteditable', 'true')
           else el.removeAttribute('contenteditable')
+        })
+        images.forEach(({ img }) => {
+          img.classList.toggle('cms-img-auto', !isTest)
+          img.title = isTest ? '' : 'Klik untuk ganti foto (Upload / URL)'
         })
       }
 
@@ -175,7 +221,6 @@ export default function Layout({ children }) {
   }, [pathname, settings?.custom_texts])
 
   useMotionValueEvent(scrollY, 'change', v => setSmall(v > 30))
-  // Menekan menu halaman yang sedang dibuka = gulir halus ke atas.
   const again = to => () => { if (to === pathname) toTop() }
   const tabs = [['/', 'Home', House], ['/koleksi', 'Koleksi', LayoutGrid], ['/terlaris', 'Terlaris', Award], ['/favorit', 'Favorit', Heart], ['/toko', 'Profil', Store]]
   return <>
